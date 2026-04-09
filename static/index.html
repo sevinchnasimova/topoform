@@ -1,0 +1,2368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TopoForm — 3D Structure Optimizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060a12;
+    --panel: #0a1020;
+    --panel2: #0f1828;
+    --border: #162038;
+    --accent: #00c8d4;
+    --accent2: #f0a030;
+    --accent3: #00e0a0;
+    --success: #00c896;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #c8dce8;
+    --muted: #3d5870;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+    --glow-teal: rgba(0,200,212,0.25);
+    --glow-gold: rgba(240,160,48,0.2);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 70% 60% at 10% 0%,  rgba(0,200,212,0.1) 0%, transparent 65%),
+      radial-gradient(ellipse 55% 45% at 90% 95%, rgba(240,160,48,0.08) 0%, transparent 65%),
+      radial-gradient(ellipse 45% 35% at 50% 50%, rgba(0,224,160,0.04) 0%, transparent 60%);
+  }
+
+  body > * { position: relative; z-index: 1; }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    height: 58px;
+    background: rgba(13,15,22,0.92);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-bottom: none;
+    flex-shrink: 0;
+    z-index: 100;
+    position: relative;
+    box-shadow: 0 1px 0 rgba(0,200,212,0.12), 0 4px 32px rgba(0,0,0,0.5);
+  }
+
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(0,200,212,0.7) 25%,
+      rgba(0,224,160,0.5) 50%,
+      rgba(240,160,48,0.7) 75%,
+      transparent 100%);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 1.2rem;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    box-shadow: 0 4px 16px rgba(0,200,212,0.45), 0 0 0 1px rgba(0,200,212,0.25);
+    flex-shrink: 0;
+  }
+
+  .logo span {
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .header-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: pulse-idle 2s ease-in-out infinite;
+  }
+  .status-dot.running { background: var(--warn); animation: pulse-run 0.8s ease-in-out infinite; box-shadow: 0 0 8px var(--warn); }
+  .status-dot.done { background: var(--success); animation: none; box-shadow: 0 0 8px var(--success); }
+  .status-dot.error { background: var(--danger); animation: none; box-shadow: 0 0 8px var(--danger); }
+
+  @keyframes pulse-idle { 0%,100%{opacity:0.35} 50%{opacity:1} }
+  @keyframes pulse-run { 0%,100%{opacity:0.6;transform:scale(1)} 50%{opacity:1;transform:scale(1.4)} }
+
+  /* ── MAIN LAYOUT ── */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ── */
+  .sidebar {
+    width: 340px;
+    flex-shrink: 0;
+    background: rgba(13,15,22,0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-right: 1px solid rgba(0,200,212,0.1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid rgba(30,36,64,0.9);
+    flex-shrink: 0;
+    padding: 10px 12px 0;
+    gap: 3px;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 8px 6px;
+    text-align: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: rgba(0,200,212,0.07);
+  }
+  .tab:hover:not(.active) { color: var(--text); background: rgba(255,255,255,0.03); }
+
+  .tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  /* ── FORM ELEMENTS ── */
+  .section-title {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0.9;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(0,200,212,0.35), transparent);
+  }
+
+  .form-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .form-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  label {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  input[type=number], input[type=text], select {
+    background: rgba(8,9,13,0.7);
+    border: 1px solid rgba(30,36,64,0.9);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 8px 10px;
+    border-radius: 6px;
+    width: 100%;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -moz-appearance: textfield;
+  }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input:focus, select:focus {
+    outline: none;
+    border-color: rgba(0,200,212,0.7);
+    box-shadow: 0 0 0 3px rgba(0,200,212,0.1), 0 0 12px rgba(0,200,212,0.08);
+  }
+
+  select {
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 28px;
+  }
+
+  /* ── BC/LOAD CARDS ── */
+  .condition-card {
+    background: rgba(19,23,32,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+    position: relative;
+    transition: border-color 0.2s;
+  }
+  .condition-card:hover { border-color: rgba(0,200,212,0.25); }
+
+  .condition-card .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .card-type-badge {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 3px;
+  }
+
+  .badge-bc { background: rgba(0,200,212,0.15); color: var(--accent); }
+  .badge-load { background: rgba(240,160,48,0.15); color: var(--accent2); }
+
+  .btn-remove {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: color 0.2s;
+    line-height: 1;
+  }
+  .btn-remove:hover { color: var(--danger); }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 16px;
+    border-radius: 7px;
+    border: none;
+    font-family: var(--sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #008090);
+    color: white;
+    box-shadow: 0 4px 14px rgba(0,200,212,0.25);
+  }
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(0,200,212,0.35);
+  }
+
+  .btn-secondary {
+    background: rgba(19,23,32,0.7);
+    border: 1px solid rgba(30,36,64,0.9);
+    color: var(--text);
+  }
+  .btn-secondary:hover {
+    border-color: rgba(0,200,212,0.6);
+    color: var(--accent);
+    background: rgba(0,200,212,0.06);
+    box-shadow: 0 0 12px rgba(0,200,212,0.1);
+  }
+
+  .btn-success {
+    background: linear-gradient(135deg, #059669, #047857);
+    color: white;
+    box-shadow: 0 4px 14px rgba(16,185,129,0.25);
+  }
+  .btn-success:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(16,185,129,0.35);
+  }
+
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+  .btn-sm { padding: 5px 10px; font-size: 0.72rem; border-radius: 5px; }
+
+  /* ── RUN BUTTON ── */
+  .run-section {
+    padding: 14px 18px 16px;
+    border-top: 1px solid rgba(0,200,212,0.1);
+    flex-shrink: 0;
+    background: rgba(0,200,212,0.02);
+  }
+
+  .btn-run {
+    width: 100%;
+    padding: 14px;
+    font-size: 0.88rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    border: none;
+    cursor: pointer;
+    font-family: var(--sans);
+    font-weight: 800;
+    transition: all 0.25s;
+    box-shadow: 0 6px 24px rgba(0,200,212,0.35), 0 0 0 1px rgba(255,255,255,0.08) inset;
+    position: relative;
+    overflow: hidden;
+    animation: run-glow 3s ease-in-out infinite;
+  }
+
+  @keyframes run-glow {
+    0%, 100% { box-shadow: 0 6px 24px rgba(240,160,48,0.4), 0 0 0 1px rgba(255,255,255,0.08) inset; }
+    50% { box-shadow: 0 8px 40px rgba(240,160,48,0.6), 0 0 60px rgba(0,200,212,0.15), 0 0 0 1px rgba(255,255,255,0.1) inset; }
+  }
+
+  .btn-run::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+    transition: left 0.5s;
+  }
+
+  .btn-run:hover::before { left: 100%; }
+  .btn-run:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 40px rgba(240,160,48,0.55), 0 0 80px rgba(0,200,212,0.15), 0 0 0 1px rgba(255,255,255,0.1) inset;
+    animation: none;
+  }
+  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; animation: none; }
+
+  /* ── VIEWPORT (center) ── */
+  .viewport {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(0,200,212,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,212,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  #three-canvas {
+    flex: 1;
+    display: block;
+    cursor: grab;
+  }
+  #three-canvas:active { cursor: grabbing; }
+
+  /* ── PROGRESS OVERLAY ── */
+  .progress-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8,9,13,0.88);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+    z-index: 50;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .progress-overlay.visible { opacity: 1; pointer-events: all; }
+
+  .progress-label {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-shadow: 0 0 20px rgba(0,200,212,0.5);
+  }
+
+  .progress-bar-wrap {
+    width: 320px;
+    background: var(--panel2);
+    border-radius: 100px;
+    height: 6px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent3));
+    border-radius: 100px;
+    width: 0%;
+    transition: width 0.4s ease;
+    box-shadow: 0 0 12px var(--accent), 0 0 24px rgba(0,200,212,0.3);
+  }
+
+  .progress-stats {
+    display: flex;
+    gap: 32px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .progress-stats .stat-val {
+    display: block;
+    color: var(--text);
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  /* ── VIEWPORT TOOLBAR ── */
+  .vp-toolbar {
+    position: absolute;
+    top: 14px; right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 10;
+  }
+
+  .vp-btn {
+    width: 36px; height: 36px;
+    background: rgba(10,11,15,0.75);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .vp-btn:hover {
+    border-color: rgba(0,200,212,0.6);
+    color: var(--accent);
+    background: rgba(0,200,212,0.1);
+    box-shadow: 0 4px 16px rgba(0,200,212,0.15);
+  }
+  .vp-btn.active {
+    background: rgba(0,200,212,0.18);
+    border-color: rgba(0,200,212,0.7);
+    color: var(--accent);
+    box-shadow: 0 4px 16px rgba(0,200,212,0.2);
+  }
+
+  /* ── THRESHOLD SLIDER ── */
+  .vp-slider-wrap {
+    position: absolute;
+    bottom: 20px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10,11,15,0.8);
+    border: 1px solid rgba(0,200,212,0.2);
+    border-radius: 14px;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    z-index: 10;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    opacity: 0;
+    transition: opacity 0.3s;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(0,200,212,0.05) inset;
+  }
+  .vp-slider-wrap.visible { opacity: 1; }
+
+  .vp-slider-wrap label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  input[type=range] {
+    width: 180px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .slider-val {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--accent);
+    min-width: 32px;
+    text-align: right;
+  }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    width: 300px;
+    flex-shrink: 0;
+    background: rgba(13,15,22,0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-left: 1px solid rgba(0,200,212,0.1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .right-panel .panel-title {
+    padding: 14px 18px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-bottom: 1px solid rgba(0,200,212,0.1);
+    flex-shrink: 0;
+    background: linear-gradient(90deg, rgba(0,200,212,0.05), transparent);
+  }
+
+  .right-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  /* ── CONVERGENCE CHART ── */
+  .chart-wrap {
+    margin-bottom: 16px;
+    background: rgba(19,23,32,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .chart-wrap:hover { border-color: rgba(0,200,212,0.2); }
+
+  .chart-title {
+    padding: 9px 12px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    border-bottom: 1px solid rgba(30,36,64,0.8);
+    background: rgba(0,200,212,0.04);
+  }
+
+  canvas.chart { display: block; width: 100%; height: 90px; }
+
+  /* ── STATS GRID ── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stat-card {
+    background: rgba(19,23,32,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 8px;
+    padding: 10px 12px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity: 0.7;
+  }
+  .stat-card:hover {
+    border-color: rgba(0,200,212,0.25);
+    box-shadow: 0 4px 16px rgba(0,200,212,0.07);
+  }
+
+  .stat-card .lbl {
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .stat-card .val {
+    font-family: var(--mono);
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .stat-card .val.accent { color: var(--accent); }
+  .stat-card .val.success { color: var(--success); }
+
+  /* ── LOG ── */
+  .log-wrap {
+    background: rgba(8,9,13,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 8px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    max-height: 180px;
+    overflow-y: auto;
+    line-height: 1.7;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,200,212,0.2) transparent;
+  }
+
+  .log-wrap .log-line { display: block; }
+  .log-wrap .log-line.accent { color: var(--accent); }
+  .log-wrap .log-line.success { color: var(--success); }
+
+  /* ── PRESETS ── */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .preset-card {
+    background: rgba(19,23,32,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 10px;
+    padding: 14px 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+  }
+  .preset-card:hover {
+    border-color: rgba(0,200,212,0.5);
+    transform: translateY(-2px);
+    background: rgba(0,200,212,0.05);
+    box-shadow: 0 8px 24px rgba(0,200,212,0.1);
+  }
+  .preset-card.selected {
+    border-color: var(--accent);
+    background: rgba(0,200,212,0.08);
+    box-shadow: 0 6px 20px rgba(0,200,212,0.15);
+  }
+  .preset-icon { font-size: 1.6rem; margin-bottom: 8px; display: block; }
+  .preset-name { font-size: 0.75rem; font-weight: 700; margin-bottom: 4px; }
+  .preset-desc { font-size: 0.62rem; color: var(--muted); line-height: 1.5; }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--muted);
+    gap: 12px;
+    text-align: center;
+    padding: 24px;
+  }
+
+  .empty-icon { font-size: 3.5rem; animation: float-idle 4s ease-in-out infinite; }
+  .empty-title { font-size: 0.9rem; font-weight: 700; color: var(--text); opacity: 0.65; }
+  .empty-sub { font-size: 0.73rem; line-height: 1.7; }
+
+  @keyframes float-idle {
+    0%, 100% { transform: translateY(0) scale(1); opacity: 0.4; }
+    50% { transform: translateY(-6px) scale(1.05); opacity: 0.6; }
+  }
+
+  /* ── COLOR LEGEND ── */
+  .density-legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: rgba(13,15,22,0.85);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 10px;
+    margin-top: 10px;
+    backdrop-filter: blur(8px);
+  }
+
+  .legend-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: 100px;
+    background: linear-gradient(90deg, #060a12, #0a2040, #00c8d4, #00e0a0, #84cc16, #f0a030, #e87820);
+  }
+
+  .legend-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ── ANIM ── */
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+  .fade-in { animation: fadeIn 0.4s ease forwards; }
+
+  /* ── VIEWPORT HINT ── */
+  .viewport-hint {
+    position: absolute;
+    bottom: 20px;
+    right: 14px;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.8;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  /* ── AXIS INDICATOR ── */
+  #axis-canvas {
+    position: absolute;
+    bottom: 14px; left: 14px;
+    width: 80px; height: 80px;
+    pointer-events: none;
+    opacity: 0.8;
+    z-index: 10;
+  }
+
+  /* ── LOADING SPINNER ── */
+  .spinner {
+    width: 56px; height: 56px;
+    border: 2px solid rgba(0,200,212,0.15);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+    position: relative;
+  }
+  .spinner::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 2px solid rgba(240,160,48,0.15);
+    border-top-color: var(--accent2);
+    border-radius: 50%;
+    animation: spin-rev 1.4s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  @keyframes spin-rev { to{transform:rotate(-360deg)} }
+
+  /* ── WEIGHT/COST CARD ── */
+  .wc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .wc-item {
+    background: rgba(19,23,32,0.8);
+    border: 1px solid rgba(30,36,64,0.8);
+    border-radius: 8px;
+    padding: 8px 10px;
+    position: relative;
+    overflow: hidden;
+  }
+  .wc-item::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent2), var(--accent3));
+    opacity: 0.6;
+  }
+  .wc-val {
+    font-family: var(--mono);
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .wc-lbl {
+    font-size: 0.58rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  /* ── RUN HISTORY ── */
+  #history-wrap {
+    border-top: 1px solid rgba(0,200,212,0.1);
+    padding: 12px 14px 14px;
+    flex-shrink: 0;
+  }
+  .history-item {
+    display: flex;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(30,36,64,0.8);
+    background: rgba(19,23,32,0.8);
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .history-item:hover {
+    border-color: rgba(0,200,212,0.45);
+    background: rgba(0,200,212,0.05);
+    transform: translateX(2px);
+  }
+  .history-thumb {
+    width: 60px;
+    height: 42px;
+    object-fit: cover;
+    border-radius: 4px;
+    background: var(--bg);
+    flex-shrink: 0;
+    border: 1px solid rgba(30,36,64,0.8);
+  }
+  .history-meta { flex: 1; min-width: 0; }
+  .history-mat { font-size: 0.7rem; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+  .history-stat { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); line-height: 1.6; }
+  .history-time { font-size: 0.58rem; color: rgba(90,98,120,0.6); margin-top: 2px; }
+
+  /* ── PRESET TAB SEPARATOR ── */
+  .or-sep {
+    text-align: center;
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin: 8px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .or-sep::before, .or-sep::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    Topo<span>Form</span>
+  </div>
+  <div style="display:flex; align-items:center; gap:16px;">
+    <div style="display:flex; align-items:center; gap:7px; background:rgba(0,200,212,0.08); border:1px solid rgba(0,200,212,0.2); border-radius:20px; padding:5px 14px; font-size:0.65rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:rgba(120,170,255,0.9);">
+      <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 6px var(--accent); animation:pulse-idle 2s ease-in-out infinite;"></span>
+      3D Topology Optimizer
+    </div>
+    <div class="header-status">
+      <div class="status-dot" id="status-dot"></div>
+      <span id="status-text">Ready</span>
+    </div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- ── LEFT SIDEBAR ── -->
+  <div class="sidebar">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('setup')">Setup</div>
+      <div class="tab" onclick="switchTab('presets')">Presets</div>
+      <div class="tab" onclick="switchTab('advanced')">Advanced</div>
+    </div>
+
+    <!-- SETUP TAB -->
+    <div class="tab-content" id="tab-setup">
+
+      <div class="section-title">Domain / Mesh</div>
+      <div class="form-row">
+        <div class="form-group"><label>Lx (m)</label><input type="number" id="Lx" value="1.0" step="0.1" min="0.01"></div>
+        <div class="form-group"><label>Ly (m)</label><input type="number" id="Ly" value="0.2" step="0.1" min="0.01"></div>
+        <div class="form-group"><label>Lz (m)</label><input type="number" id="Lz" value="0.1" step="0.1" min="0.01"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>nx</label><input type="number" id="nx" value="20" min="2" max="40"></div>
+        <div class="form-group"><label>ny</label><input type="number" id="ny" value="6" min="2" max="20"></div>
+        <div class="form-group"><label>nz</label><input type="number" id="nz" value="4" min="2" max="20"></div>
+      </div>
+
+      <div class="section-title" style="margin-top:14px">Boundary Conditions</div>
+      <div id="bc-list"></div>
+      <button class="btn btn-secondary btn-sm" onclick="addBC()" style="width:100%; margin-bottom:14px">
+        + Add Fixed Face
+      </button>
+
+      <div class="section-title">Loading Conditions</div>
+      <div id="load-list"></div>
+      <div style="display:flex; gap:8px; margin-bottom:4px">
+        <button class="btn btn-secondary btn-sm" onclick="addLoad('distributed')" style="flex:1">+ Distributed</button>
+        <button class="btn btn-secondary btn-sm" onclick="addLoad('point')" style="flex:1">+ Point Load</button>
+      </div>
+
+      <div class="section-title" style="margin-top:16px">Optimizer</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Volume Fraction</label>
+          <input type="number" id="vol_frac" value="0.3" step="0.05" min="0.05" max="0.9">
+        </div>
+        <div class="form-group">
+          <label>Iterations</label>
+          <input type="number" id="n_iter" value="60" min="5" max="200">
+        </div>
+      </div>
+    </div>
+
+    <!-- PRESETS TAB -->
+    <div class="tab-content" id="tab-presets" style="display:none">
+      <div class="section-title">Quick Start</div>
+      <p style="font-size:0.72rem; color:var(--muted); margin-bottom:14px; line-height:1.6">
+        Select a preset to auto-fill boundary conditions, loads, and mesh parameters.
+      </p>
+      <div class="preset-grid" id="preset-grid">
+        <div style="text-align:center; color:var(--muted); font-size:0.75rem; grid-column:1/-1; padding:20px">
+          Loading presets...
+        </div>
+      </div>
+      <div class="or-sep">or customize above</div>
+      <button class="btn btn-secondary" style="width:100%" onclick="switchTab('setup')">
+        ← Manual Setup
+      </button>
+    </div>
+
+    <!-- ADVANCED TAB -->
+    <div class="tab-content" id="tab-advanced" style="display:none">
+      <div class="section-title">SIMP Parameters</div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Penalty (p)</label>
+        <input type="number" id="penalty" value="3.0" step="0.5" min="1" max="6">
+      </div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Filter Radius (m)</label>
+        <input type="number" id="filter_radius" value="0.05" step="0.01" min="0.005">
+      </div>
+      <div class="section-title" style="margin-top:14px">Material</div>
+      <div class="form-group" style="margin-bottom:10px">
+        <label>Material Preset</label>
+        <select id="material-select" onchange="applyMaterial(this.value)">
+          <option value="steel">Steel — E=200 GPa, ρ=7850 kg/m³</option>
+          <option value="aluminum">Aluminum — E=69 GPa, ρ=2700 kg/m³</option>
+          <option value="titanium">Titanium — E=116 GPa, ρ=4500 kg/m³</option>
+          <option value="carbon_fiber">Carbon Fiber — E=135 GPa, ρ=1600 kg/m³</option>
+          <option value="pla">PLA Plastic — E=3.5 GPa, ρ=1240 kg/m³</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Young's Modulus (Pa)</label>
+          <input type="number" id="E_mod" value="200000000000" step="1e9">
+        </div>
+        <div class="form-group">
+          <label>Poisson's Ratio</label>
+          <input type="number" id="nu" value="0.3" step="0.01" min="0" max="0.49">
+        </div>
+      </div>
+      <div class="section-title" style="margin-top:14px">Performance</div>
+      <p style="font-size:0.72rem; color:var(--muted); line-height:1.6">
+        Smaller grids (nx×ny×nz ≤ 500 elements) run in ~30 sec.<br>
+        Larger grids (up to ~2000 elements) run in 2–5 min.<br>
+        Filter radius affects smoothness vs. speed.
+      </p>
+    </div>
+
+    <!-- RUN SECTION -->
+    <div class="run-section">
+      <button class="btn-run" id="run-btn" onclick="runOptimization()">
+        ▶ Run Optimization
+      </button>
+    </div>
+  </div>
+
+  <!-- ── CENTER VIEWPORT ── -->
+  <div class="viewport">
+    <canvas id="three-canvas"></canvas>
+    <canvas id="axis-canvas"></canvas>
+
+    <!-- PROGRESS OVERLAY -->
+    <div class="progress-overlay" id="progress-overlay">
+      <div class="spinner"></div>
+      <div class="progress-label" id="progress-label">Initializing...</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progress-bar"></div>
+      </div>
+      <div class="progress-stats">
+        <div>
+          <span class="stat-val" id="prog-iter">0</span>
+          Iteration
+        </div>
+        <div>
+          <span class="stat-val" id="prog-comp">—</span>
+          Compliance
+        </div>
+        <div>
+          <span class="stat-val" id="prog-vol">—</span>
+          Volume
+        </div>
+      </div>
+    </div>
+
+    <!-- TOOLBAR -->
+    <div class="vp-toolbar">
+      <button class="vp-btn" onclick="resetCamera()" title="Reset View">⟳</button>
+      <button class="vp-btn" id="wire-btn" onclick="toggleWireframe()" title="Wireframe">⬡</button>
+      <button class="vp-btn" id="clip-btn" onclick="toggleClipPlane()" title="Section View">✂</button>
+      <button class="vp-btn" onclick="takeScreenshot()" title="Screenshot">📷</button>
+    </div>
+
+    <!-- THRESHOLD SLIDER -->
+    <div class="vp-slider-wrap" id="slider-wrap">
+      <label>Density threshold</label>
+      <input type="range" id="threshold-slider" min="0" max="1" step="0.01" value="0.3"
+             oninput="updateThreshold(this.value)">
+      <span class="slider-val" id="threshold-val">0.30</span>
+    </div>
+
+    <!-- VIEWPORT HINT -->
+    <div class="viewport-hint" id="vp-hint" style="display:none">
+      drag to rotate · scroll to zoom · right-drag to pan
+    </div>
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="right-panel">
+    <div class="panel-title">Results & Convergence</div>
+    <div class="right-content">
+
+      <!-- EMPTY STATE -->
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">⬡</div>
+        <div class="empty-title">Awaiting Optimization</div>
+        <div class="empty-sub">Configure your mesh, boundary conditions, and loads — then hit <span style="color:var(--accent); font-weight:700;">Run Optimization</span> to generate a topology-optimized 3D structure.</div>
+      </div>
+
+      <!-- RESULTS ACTIONS -->
+      <div id="results-actions" style="display:none; gap:8px; margin-bottom:12px;">
+        <button class="btn btn-secondary btn-sm" style="flex:1" id="replay-btn" onclick="startReplay()">▶ Replay</button>
+        <button class="btn btn-secondary btn-sm" style="flex:1" onclick="exportSTL()">⬇ STL</button>
+      </div>
+
+      <!-- RESULTS (hidden until done) -->
+      <div id="results-section" style="display:none">
+
+        <div id="weight-cost-card" style="display:none; margin-bottom:14px;"></div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="lbl">Final Compliance</div>
+            <div class="val accent" id="stat-compliance">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="lbl">Volume Fraction</div>
+            <div class="val success" id="stat-volume">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="lbl">Improvement</div>
+            <div class="val" id="stat-improvement">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="lbl">Active Elements</div>
+            <div class="val" id="stat-elements">—</div>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <div class="chart-title">Compliance Convergence</div>
+          <canvas class="chart" id="chart-compliance" height="90"></canvas>
+        </div>
+
+        <div class="chart-wrap">
+          <div class="chart-title">Volume Fraction</div>
+          <canvas class="chart" id="chart-volume" height="90"></canvas>
+        </div>
+
+        <div class="density-legend">
+          <span class="legend-label">0</span>
+          <div class="legend-bar"></div>
+          <span class="legend-label">1</span>
+        </div>
+        <p style="font-size:0.62rem; color:var(--muted); text-align:center; margin-top:6px">Material density colormap</p>
+
+      </div>
+
+      <!-- LOG (always visible during/after run) -->
+      <div id="log-section" style="display:none; margin-top:14px">
+        <div style="font-size:0.62rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin-bottom:6px">Console</div>
+        <div class="log-wrap" id="log-wrap"></div>
+      </div>
+
+    </div>
+
+    <!-- RUN HISTORY -->
+    <div id="history-wrap" style="display:none;">
+      <div style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.12em;color:var(--accent);margin-bottom:8px;">Run History</div>
+      <div id="history-list"></div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//   STATE
+// ══════════════════════════════════════════════
+let bcList = [];
+let loadList = [];
+let currentJobId = null;
+let pollInterval = null;
+let presets = [];
+let resultData = null;
+let threshold = 0.3;
+
+// Three.js scene
+let scene, camera, renderer, controls;
+let meshGroup = null;
+let helpersGroup = null;
+let animId = null;
+let wireframe = false;
+let clipEnabled = false;
+
+// Replay / export state
+let isReplaying = false;
+let replayAnimId = null;
+
+// Materials
+const MATERIALS = {
+  steel:        { name: 'Steel',        density: 7850, costPerKg: 2,  E: 200e9,  nu: 0.30, co2: 1.8,  tag: 'Most common structural metal' },
+  aluminum:     { name: 'Aluminum',     density: 2700, costPerKg: 4,  E: 69e9,   nu: 0.33, co2: 8.2,  tag: 'Lightweight, corrosion-resistant' },
+  titanium:     { name: 'Titanium',     density: 4500, costPerKg: 40, E: 116e9,  nu: 0.34, co2: 35,   tag: 'High strength-to-weight ratio' },
+  carbon_fiber: { name: 'Carbon Fiber', density: 1600, costPerKg: 90, E: 135e9,  nu: 0.28, co2: 30,   tag: 'Aerospace grade, ultra-light' },
+  pla:          { name: 'PLA Plastic',  density: 1240, costPerKg: 25, E: 3.5e9,  nu: 0.36, co2: 3,    tag: 'Common 3D printing material' },
+};
+let selectedMaterial = 'steel';
+
+// Run history
+const runHistory = [];
+
+// ══════════════════════════════════════════════
+//   INIT
+// ══════════════════════════════════════════════
+window.addEventListener('load', () => {
+  initThree();
+  loadPresets();
+  addBC(); // default BC
+  addLoad('distributed'); // default load
+  ['Lx','Ly','Lz','nx','ny','nz'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', updateVisualizationHelpers);
+  });
+});
+
+// ══════════════════════════════════════════════
+//   TABS
+// ══════════════════════════════════════════════
+function switchTab(name) {
+  ['setup','presets','advanced'].forEach(t => {
+    document.getElementById(`tab-${t}`).style.display = t === name ? 'block' : 'none';
+    document.querySelectorAll('.tab').forEach((el, i) => {
+      const names = ['setup','presets','advanced'];
+      el.classList.toggle('active', names[i] === name);
+    });
+  });
+}
+
+// ══════════════════════════════════════════════
+//   BOUNDARY CONDITIONS
+// ══════════════════════════════════════════════
+function addBC() {
+  const id = Date.now();
+  bcList.push({ id, axis: 0, coord: 0.0 });
+  renderBC();
+}
+
+function removeBC(id) {
+  bcList = bcList.filter(b => b.id !== id);
+  renderBC();
+}
+
+function renderBC() {
+  const container = document.getElementById('bc-list');
+  container.innerHTML = '';
+  bcList.forEach(bc => {
+    const el = document.createElement('div');
+    el.className = 'condition-card fade-in';
+    el.innerHTML = `
+      <div class="card-header">
+        <span class="card-type-badge badge-bc">Fixed Face</span>
+        <button class="btn-remove" onclick="removeBC(${bc.id})">✕</button>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Axis</label>
+          <select onchange="updateBC(${bc.id},'axis',parseInt(this.value)); updateVisualizationHelpers();">
+            <option value="0" ${bc.axis===0?'selected':''}>X axis</option>
+            <option value="1" ${bc.axis===1?'selected':''}>Y axis</option>
+            <option value="2" ${bc.axis===2?'selected':''}>Z axis</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Coordinate (m)</label>
+          <input type="number" value="${bc.coord}" step="0.1"
+            onchange="updateBC(${bc.id},'coord',parseFloat(this.value)); updateVisualizationHelpers();">
+        </div>
+      </div>`;
+    container.appendChild(el);
+  });
+  updateVisualizationHelpers();
+}
+
+function updateBC(id, key, val) {
+  const bc = bcList.find(b => b.id === id);
+  if (bc) bc[key] = val;
+}
+
+// ══════════════════════════════════════════════
+//   LOADS
+// ══════════════════════════════════════════════
+function addLoad(type) {
+  const id = Date.now();
+  loadList.push({
+    id, type,
+    axis: 0, coord: 1.0, direction: 1, magnitude: -10000,
+    location: [0.5, 0.1, 0.05]
+  });
+  renderLoads();
+}
+
+function removeLoad(id) {
+  loadList = loadList.filter(l => l.id !== id);
+  renderLoads();
+}
+
+function renderLoads() {
+  const container = document.getElementById('load-list');
+  container.innerHTML = '';
+  loadList.forEach(load => {
+    const el = document.createElement('div');
+    el.className = 'condition-card fade-in';
+
+    const dirOptions = `
+      <option value="0" ${load.direction===0?'selected':''}>+X</option>
+      <option value="1" ${load.direction===1?'selected':''}>+Y</option>
+      <option value="2" ${load.direction===2?'selected':''}>+Z</option>`;
+
+    if (load.type === 'distributed') {
+      el.innerHTML = `
+        <div class="card-header">
+          <span class="card-type-badge badge-load">Distributed Load</span>
+          <button class="btn-remove" onclick="removeLoad(${load.id})">✕</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Face Axis</label>
+            <select onchange="updateLoad(${load.id},'axis',parseInt(this.value))">
+              <option value="0" ${load.axis===0?'selected':''}>X</option>
+              <option value="1" ${load.axis===1?'selected':''}>Y</option>
+              <option value="2" ${load.axis===2?'selected':''}>Z</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Coord (m)</label>
+            <input type="number" value="${load.coord}" step="0.1"
+              onchange="updateLoad(${load.id},'coord',parseFloat(this.value))">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Direction</label>
+            <select onchange="updateLoad(${load.id},'direction',parseInt(this.value))">${dirOptions}</select>
+          </div>
+          <div class="form-group">
+            <label>Magnitude (N)</label>
+            <input type="number" value="${load.magnitude}" step="1000"
+              onchange="updateLoad(${load.id},'magnitude',parseFloat(this.value))">
+          </div>
+        </div>`;
+    } else {
+      el.innerHTML = `
+        <div class="card-header">
+          <span class="card-type-badge badge-load">Point Load</span>
+          <button class="btn-remove" onclick="removeLoad(${load.id})">✕</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>x</label><input type="number" value="${load.location[0]}" step="0.05"
+            onchange="updateLoadLoc(${load.id},0,parseFloat(this.value))"></div>
+          <div class="form-group"><label>y</label><input type="number" value="${load.location[1]}" step="0.05"
+            onchange="updateLoadLoc(${load.id},1,parseFloat(this.value))"></div>
+          <div class="form-group"><label>z</label><input type="number" value="${load.location[2]}" step="0.05"
+            onchange="updateLoadLoc(${load.id},2,parseFloat(this.value))"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Direction</label>
+            <select onchange="updateLoad(${load.id},'direction',parseInt(this.value))">${dirOptions}</select>
+          </div>
+          <div class="form-group">
+            <label>Magnitude (N)</label>
+            <input type="number" value="${load.magnitude}" step="1000"
+              onchange="updateLoad(${load.id},'magnitude',parseFloat(this.value))">
+          </div>
+        </div>`;
+    }
+    container.appendChild(el);
+  });
+  updateVisualizationHelpers();
+}
+
+function updateLoad(id, key, val) {
+  const l = loadList.find(l => l.id === id);
+  if (l) l[key] = val;
+}
+
+function updateLoadLoc(id, idx, val) {
+  const l = loadList.find(l => l.id === id);
+  if (l) l.location[idx] = val;
+}
+
+// ══════════════════════════════════════════════
+//   PRESETS
+// ══════════════════════════════════════════════
+async function loadPresets() {
+  try {
+    const res = await fetch('/api/presets');
+    presets = await res.json();
+    const grid = document.getElementById('preset-grid');
+    grid.innerHTML = '';
+    presets.forEach((p, i) => {
+      const el = document.createElement('div');
+      el.className = 'preset-card';
+      el.id = `preset-${i}`;
+      el.innerHTML = `<span class="preset-icon">${p.icon}</span>
+        <div class="preset-name">${p.name}</div>
+        <div class="preset-desc">${p.description}</div>`;
+      el.onclick = () => applyPreset(i);
+      grid.appendChild(el);
+    });
+  } catch(e) {
+    console.error('Failed to load presets:', e);
+  }
+}
+
+function applyPreset(i) {
+  document.querySelectorAll('.preset-card').forEach(el => el.classList.remove('selected'));
+  document.getElementById(`preset-${i}`).classList.add('selected');
+
+  const p = presets[i].params;
+  // Apply mesh
+  ['Lx','Ly','Lz','nx','ny','nz'].forEach(k => {
+    const el = document.getElementById(k);
+    if (el) el.value = p.mesh[k];
+  });
+  // Apply optimizer
+  document.getElementById('vol_frac').value = p.optimizer.volume_fraction;
+  document.getElementById('n_iter').value = p.optimizer.n_iterations;
+  document.getElementById('penalty').value = p.optimizer.penalty;
+  document.getElementById('filter_radius').value = p.optimizer.filter_radius;
+
+  // Apply BCs
+  bcList = p.boundary_conditions.map((bc, j) => ({ id: Date.now()+j, ...bc }));
+  renderBC();
+
+  // Apply loads
+  loadList = p.loads.map((l, j) => ({ id: Date.now()+j+100, ...l }));
+  renderLoads();
+
+  switchTab('setup');
+}
+
+// ══════════════════════════════════════════════
+//   RUN
+// ══════════════════════════════════════════════
+async function runOptimization() {
+  const params = {
+    mesh: {
+      Lx: parseFloat(document.getElementById('Lx').value),
+      Ly: parseFloat(document.getElementById('Ly').value),
+      Lz: parseFloat(document.getElementById('Lz').value),
+      nx: parseInt(document.getElementById('nx').value),
+      ny: parseInt(document.getElementById('ny').value),
+      nz: parseInt(document.getElementById('nz').value),
+      E_mod: parseFloat(document.getElementById('E_mod').value),
+      nu: parseFloat(document.getElementById('nu').value),
+    },
+    boundary_conditions: bcList.map(bc => ({ axis: bc.axis, coord: bc.coord })),
+    loads: loadList.map(l => {
+      const out = { type: l.type, direction: l.direction, magnitude: l.magnitude };
+      if (l.type === 'distributed') {
+        out.axis = l.axis;
+        out.coord = l.coord;
+      } else {
+        out.location = l.location;
+      }
+      return out;
+    }),
+    optimizer: {
+      volume_fraction: parseFloat(document.getElementById('vol_frac').value),
+      penalty: parseFloat(document.getElementById('penalty').value),
+      filter_radius: parseFloat(document.getElementById('filter_radius').value),
+      n_iterations: parseInt(document.getElementById('n_iter').value),
+    }
+  };
+
+  // Validate
+  if (bcList.length === 0) { alert('Please add at least one boundary condition.'); return; }
+  if (loadList.length === 0) { alert('Please add at least one load.'); return; }
+
+  // Clear old results
+  clearVisualization();
+  document.getElementById('results-section').style.display = 'none';
+  document.getElementById('log-section').style.display = 'block';
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('log-wrap').innerHTML = '';
+
+  // Show progress
+  showProgress(true);
+  setStatus('running', 'Running...');
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('vp-hint').style.display = 'none';
+  document.getElementById('slider-wrap').classList.remove('visible');
+
+  // Start job
+  try {
+    const res = await fetch('/api/optimize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    });
+    const data = await res.json();
+    currentJobId = data.job_id;
+    pollJob();
+  } catch(e) {
+    setStatus('error', 'Server error');
+    showProgress(false);
+    document.getElementById('run-btn').disabled = false;
+    appendLog('Error: ' + e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════
+//   POLLING
+// ══════════════════════════════════════════════
+function pollJob() {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(async () => {
+    try {
+      const res = await fetch(`/api/job/${currentJobId}`);
+      const data = await res.json();
+      handleJobUpdate(data);
+    } catch(e) {
+      console.error('Poll error:', e);
+    }
+  }, 800);
+}
+
+function handleJobUpdate(data) {
+  // Update log
+  const logWrap = document.getElementById('log-wrap');
+  const existing = logWrap.children.length;
+  const logs = data.log || [];
+  logs.slice(existing).forEach(msg => {
+    const el = document.createElement('span');
+    el.className = 'log-line' + (msg.includes('✓') ? ' success' : msg.includes('Iter') ? ' accent' : '');
+    el.textContent = msg;
+    logWrap.appendChild(el);
+    logWrap.appendChild(document.createElement('br'));
+  });
+  logWrap.scrollTop = logWrap.scrollHeight;
+
+  // Update progress
+  if (data.status === 'running') {
+    const pct = data.progress || 0;
+    document.getElementById('progress-bar').style.width = pct + '%';
+    document.getElementById('prog-iter').textContent = data.current_iteration || 0;
+    document.getElementById('prog-comp').textContent =
+      data.current_compliance ? data.current_compliance.toExponential(2) : '—';
+    document.getElementById('prog-vol').textContent =
+      data.current_volume ? data.current_volume.toFixed(3) : '—';
+    document.getElementById('progress-label').textContent =
+      `Optimizing... ${pct}%`;
+
+    // Streaming chart update
+    if (data.history && data.history.compliance.length > 1) {
+      drawChart('chart-compliance', data.history.compliance, '#00c8d4', true);
+      drawChart('chart-volume', data.history.volume, '#00e0a0', false);
+    }
+  }
+
+  if (data.status === 'complete') {
+    clearInterval(pollInterval);
+    resultData = data.result;
+    showProgress(false);
+    setStatus('done', 'Complete');
+    document.getElementById('run-btn').disabled = false;
+    document.getElementById('slider-wrap').classList.add('visible');
+    document.getElementById('vp-hint').style.display = 'block';
+    showResults(data.result);
+    visualizeResult(data.result);
+  }
+
+  if (data.status === 'error') {
+    clearInterval(pollInterval);
+    showProgress(false);
+    setStatus('error', 'Error: ' + (data.error || 'unknown'));
+    document.getElementById('run-btn').disabled = false;
+    appendLog('ERROR: ' + data.error, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════
+//   RESULTS PANEL
+// ══════════════════════════════════════════════
+function showResults(result) {
+  document.getElementById('results-section').style.display = 'block';
+  document.getElementById('results-actions').style.display = 'flex';
+  calculateWeightCost(result);
+  addToHistory(result);
+
+  const improvement = ((1 - result.final_compliance / result.initial_compliance) * 100).toFixed(1);
+  document.getElementById('stat-compliance').textContent = result.final_compliance.toExponential(3);
+  document.getElementById('stat-volume').textContent = (result.final_volume * 100).toFixed(1) + '%';
+  document.getElementById('stat-improvement').textContent = improvement + '%';
+  document.getElementById('stat-elements').textContent = result.stats.elements_above_05;
+
+  drawChart('chart-compliance', result.history.compliance, '#00c8d4', true);
+  drawChart('chart-volume', result.history.volume, '#00e0a0', false);
+}
+
+function drawChart(canvasId, data, color, logScale) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || !data || data.length < 2) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.offsetWidth;
+  const h = canvas.offsetHeight || 90;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const pad = { t: 8, r: 8, b: 20, l: 40 };
+  const cw = w - pad.l - pad.r;
+  const ch = h - pad.t - pad.b;
+
+  ctx.clearRect(0, 0, w, h);
+
+  let minV = Math.min(...data), maxV = Math.max(...data);
+  if (logScale && minV > 0) {
+    minV = Math.log10(minV); maxV = Math.log10(maxV);
+  }
+  const range = maxV - minV || 1;
+
+  // Grid lines
+  ctx.strokeStyle = '#222840';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = pad.t + (i / 3) * ch;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + cw, y); ctx.stroke();
+  }
+
+  // Area fill
+  const gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+  gradient.addColorStop(0, color + '33');
+  gradient.addColorStop(1, color + '00');
+
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = pad.l + (i / (data.length - 1)) * cw;
+    const val = logScale && v > 0 ? Math.log10(v) : v;
+    const y = pad.t + ch - ((val - minV) / range) * ch;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(pad.l + cw, pad.t + ch);
+  ctx.lineTo(pad.l, pad.t + ch);
+  ctx.closePath();
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = pad.l + (i / (data.length - 1)) * cw;
+    const val = logScale && v > 0 ? Math.log10(v) : v;
+    const y = pad.t + ch - ((val - minV) / range) * ch;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = '#6b7280';
+  ctx.font = `${10}px JetBrains Mono, monospace`;
+  ctx.textAlign = 'right';
+  const topLabel = logScale && Math.max(...data) > 0
+    ? Math.pow(10, maxV).toExponential(1) : maxV.toFixed(2);
+  const botLabel = logScale && Math.min(...data) > 0
+    ? Math.pow(10, minV).toExponential(1) : minV.toFixed(2);
+  ctx.fillText(topLabel, pad.l - 4, pad.t + 8);
+  ctx.fillText(botLabel, pad.l - 4, pad.t + ch);
+  ctx.textAlign = 'left';
+  ctx.fillText(`n=${data.length}`, pad.l, pad.t + ch + 14);
+}
+
+// ══════════════════════════════════════════════
+//   THREE.JS VISUALIZATION
+// ══════════════════════════════════════════════
+function initThree() {
+  const canvas = document.getElementById('three-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.shadowMap.enabled = true;
+  renderer.setClearColor(0x060a12, 1);
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x060a12, 0.18);
+
+  camera = new THREE.PerspectiveCamera(45, 1, 0.001, 100);
+  camera.position.set(2, 1.5, 2);
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0x102840, 1.6);
+  scene.add(ambient);
+  const dirLight = new THREE.DirectionalLight(0xd0f0f0, 1.6);
+  dirLight.position.set(3, 5, 3);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x00c8d4, 0.8);
+  fillLight.position.set(-3, 2, -3);
+  scene.add(fillLight);
+
+  // Simple orbit controls (no import needed)
+  setupOrbitControls(canvas);
+
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Draw empty grid
+  drawGridHelper();
+
+  animate();
+}
+
+function setupOrbitControls(canvas) {
+  let isMouseDown = false, isRightDown = false;
+  let prevMouse = { x: 0, y: 0 };
+  let spherical = { theta: Math.PI / 4, phi: Math.PI / 3, radius: 3 };
+  let target = new THREE.Vector3(0.5, 0.1, 0.05);
+
+  function updateCamera() {
+    const x = target.x + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
+    const y = target.y + spherical.radius * Math.cos(spherical.phi);
+    const z = target.z + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
+    camera.position.set(x, y, z);
+    camera.lookAt(target);
+  }
+  updateCamera();
+
+  canvas.addEventListener('mousedown', e => {
+    if (e.button === 0) isMouseDown = true;
+    if (e.button === 2) isRightDown = true;
+    prevMouse = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('mouseup', () => { isMouseDown = false; isRightDown = false; });
+
+  window.addEventListener('mousemove', e => {
+    const dx = e.clientX - prevMouse.x;
+    const dy = e.clientY - prevMouse.y;
+    prevMouse = { x: e.clientX, y: e.clientY };
+
+    if (isMouseDown) {
+      spherical.theta -= dx * 0.008;
+      spherical.phi = Math.max(0.05, Math.min(Math.PI - 0.05, spherical.phi + dy * 0.008));
+      updateCamera();
+    }
+    if (isRightDown) {
+      const right = new THREE.Vector3();
+      const up = new THREE.Vector3(0, 1, 0);
+      right.crossVectors(new THREE.Vector3().subVectors(target, camera.position).normalize(), up).normalize();
+      const panSpeed = spherical.radius * 0.001;
+      target.addScaledVector(right, -dx * panSpeed);
+      target.y += dy * panSpeed;
+      updateCamera();
+    }
+  });
+
+  canvas.addEventListener('wheel', e => {
+    spherical.radius = Math.max(0.1, Math.min(20, spherical.radius * (1 + e.deltaY * 0.001)));
+    updateCamera();
+    e.preventDefault();
+  }, { passive: false });
+
+  // Store reset function
+  window._resetCamera = () => {
+    if (resultData) {
+      const m = resultData.mesh;
+      target = new THREE.Vector3(m.Lx/2, m.Ly/2, m.Lz/2);
+      spherical.radius = Math.max(m.Lx, m.Ly, m.Lz) * 3;
+    } else {
+      target = new THREE.Vector3(0.5, 0.1, 0.05);
+      spherical.radius = 3;
+    }
+    spherical.theta = Math.PI / 4;
+    spherical.phi = Math.PI / 3;
+    updateCamera();
+  };
+}
+
+function resetCamera() { if (window._resetCamera) window._resetCamera(); }
+
+function resize() {
+  const canvas = document.getElementById('three-canvas');
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function drawGridHelper() {
+  const grid = new THREE.GridHelper(4, 20, 0x0d3050, 0x091828);
+  grid.position.y = -0.01;
+  scene.add(grid);
+}
+
+function clearVisualization() {
+  if (meshGroup) {
+    scene.remove(meshGroup);
+    meshGroup.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+    meshGroup = null;
+  }
+}
+
+function visualizeResult(result) {
+  clearVisualization();
+  meshGroup = new THREE.Group();
+  scene.add(meshGroup);
+  buildVoxelMesh(result, threshold);
+
+  // Reframe camera
+  const m = result.mesh;
+  if (window._resetCamera) {
+    const canvas3 = document.getElementById('three-canvas');
+    canvas3.dispatchEvent(new Event('resetview'));
+  }
+  resetCamera();
+}
+
+function buildVoxelMesh(result, thresh, overrideDensity) {
+  // Remove existing children
+  while (meshGroup.children.length) {
+    const c = meshGroup.children[0];
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) c.material.dispose();
+    meshGroup.remove(c);
+  }
+
+  const density = overrideDensity !== undefined ? overrideDensity : result.density;
+  const centers = result.elem_centers;
+  const size = result.elem_size;
+
+  // Instanced mesh for performance
+  const geom = new THREE.BoxGeometry(size[0]*0.97, size[1]*0.97, size[2]*0.97);
+
+  // Color function: navy (low) → teal → aurora green → gold → amber (high)
+  function densityColor(d) {
+    const colors = [
+      [0.04, 0.08, 0.18],  // 0.0  - deep navy
+      [0.0,  0.55, 0.65],  // 0.3  - teal
+      [0.0,  0.78, 0.6],   // 0.5  - aurora green
+      [0.5,  0.85, 0.4],   // 0.65 - light green
+      [0.94, 0.75, 0.1],   // 0.82 - gold
+      [0.96, 0.45, 0.05],  // 1.0  - amber
+    ];
+    const stops = [0, 0.3, 0.5, 0.65, 0.82, 1.0];
+    let i = stops.findIndex((s, idx) => d <= s && idx > 0) - 1;
+    if (i < 0) i = 0;
+    if (i >= stops.length - 1) i = stops.length - 2;
+    const t = (d - stops[i]) / (stops[i+1] - stops[i]);
+    return [
+      colors[i][0] + t * (colors[i+1][0] - colors[i][0]),
+      colors[i][1] + t * (colors[i+1][1] - colors[i][1]),
+      colors[i][2] + t * (colors[i+1][2] - colors[i][2]),
+    ];
+  }
+
+  const active = density.map((d, i) => i).filter(i => density[i] >= thresh);
+
+  if (active.length === 0) {
+    // Show message
+    return;
+  }
+
+  const mat = new THREE.MeshPhongMaterial({
+    vertexColors: true,
+    shininess: 60,
+    specular: new THREE.Color(0x224488),
+  });
+
+  const instancedMesh = new THREE.InstancedMesh(geom, mat, active.length);
+  instancedMesh.castShadow = true;
+  instancedMesh.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  active.forEach((idx, i) => {
+    const c = centers[idx];
+    dummy.position.set(c[0], c[1], c[2]);
+    dummy.updateMatrix();
+    instancedMesh.setMatrixAt(i, dummy.matrix);
+
+    const d = density[idx];
+    const rgb = densityColor(d);
+    color.setRGB(rgb[0], rgb[1], rgb[2]);
+    instancedMesh.setColorAt(i, color);
+  });
+
+  instancedMesh.instanceMatrix.needsUpdate = true;
+  if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
+
+  meshGroup.add(instancedMesh);
+
+  // Add bounding box wireframe
+  const m = result.mesh;
+  const boxGeom = new THREE.BoxGeometry(m.Lx, m.Ly, m.Lz);
+  const boxMat = new THREE.MeshBasicMaterial({
+    color: 0x334466,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.2
+  });
+  const box = new THREE.Mesh(boxGeom, boxMat);
+  box.position.set(m.Lx/2, m.Ly/2, m.Lz/2);
+  meshGroup.add(box);
+}
+
+function updateThreshold(val) {
+  threshold = parseFloat(val);
+  document.getElementById('threshold-val').textContent = threshold.toFixed(2);
+  if (resultData) {
+    buildVoxelMesh(resultData, threshold);
+  }
+}
+
+function toggleWireframe() {
+  wireframe = !wireframe;
+  document.getElementById('wire-btn').classList.toggle('active', wireframe);
+  if (!meshGroup) return;
+  meshGroup.traverse(child => {
+    if (child.isMesh && child.material && !child.material.wireframe !== undefined) {
+      if (child.isInstancedMesh) return; // skip instanced
+      child.material.wireframe = wireframe;
+    }
+  });
+}
+
+function toggleClipPlane() {
+  clipEnabled = !clipEnabled;
+  document.getElementById('clip-btn').classList.toggle('active', clipEnabled);
+  if (clipEnabled && resultData) {
+    const m = resultData.mesh;
+    renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(-1, 0, 0), m.Lx/2)];
+  } else {
+    renderer.clippingPlanes = [];
+  }
+  renderer.localClippingEnabled = clipEnabled;
+}
+
+function animate() {
+  animId = requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+  drawAxisIndicator();
+}
+
+// ── AXIS INDICATOR ──
+function drawAxisIndicator() {
+  const canvas = document.getElementById('axis-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const s = 80;
+  ctx.clearRect(0, 0, s, s);
+
+  const cx = s/2, cy = s/2, len = 28;
+
+  // Project axes
+  const axes = [
+    { dir: new THREE.Vector3(1,0,0), color: '#ef4444', label: 'X' },
+    { dir: new THREE.Vector3(0,1,0), color: '#22d3ee', label: 'Y' },
+    { dir: new THREE.Vector3(0,0,1), color: '#00e0a0', label: 'Z' },
+  ];
+
+  const view = new THREE.Matrix4();
+  view.extractRotation(camera.matrixWorldInverse);
+
+  axes.forEach(({ dir, color, label }) => {
+    const proj = dir.clone().applyMatrix4(view);
+    const ex = cx + proj.x * len;
+    const ey = cy - proj.y * len;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.font = 'bold 10px JetBrains Mono';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, ex + (ex-cx)*0.3, ey + (ey-cy)*0.3);
+  });
+}
+
+// ══════════════════════════════════════════════
+//   VISUALIZATION HELPERS (BC planes + load arrows)
+// ══════════════════════════════════════════════
+function updateVisualizationHelpers() {
+  if (!scene) return;
+  if (helpersGroup) {
+    scene.remove(helpersGroup);
+    helpersGroup.traverse(c => {
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) {
+        if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+        else c.material.dispose();
+      }
+    });
+  }
+  helpersGroup = new THREE.Group();
+  scene.add(helpersGroup);
+
+  const Lx = parseFloat(document.getElementById('Lx').value) || 1;
+  const Ly = parseFloat(document.getElementById('Ly').value) || 0.2;
+  const Lz = parseFloat(document.getElementById('Lz').value) || 0.1;
+
+  // ── Fixed face planes (blue) ──
+  for (const bc of bcList) {
+    const { axis, coord } = bc;
+    let w, h, pos, rx = 0, ry = 0;
+    if (axis === 0)      { w = Lz; h = Ly; pos = [coord, Ly/2, Lz/2]; ry = Math.PI/2; }
+    else if (axis === 1) { w = Lx; h = Lz; pos = [Lx/2, coord, Lz/2]; rx = -Math.PI/2; }
+    else                 { w = Lx; h = Ly; pos = [Lx/2, Ly/2, coord]; }
+
+    const geom = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x00c8d4, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+    const plane = new THREE.Mesh(geom, mat);
+    plane.rotation.set(rx, ry, 0);
+    plane.position.set(...pos);
+    helpersGroup.add(plane);
+
+    const edgeGeom = new THREE.EdgesGeometry(geom);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x00c8d4, transparent: true, opacity: 0.7 });
+    const edgeLines = new THREE.LineSegments(edgeGeom, edgeMat);
+    edgeLines.rotation.set(rx, ry, 0);
+    edgeLines.position.set(...pos);
+    helpersGroup.add(edgeLines);
+  }
+
+  // ── Load arrows (purple) ──
+  const arrowScale = Math.max(Lx, Ly, Lz) * 0.28;
+  const dirVecs = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,1)];
+
+  for (const load of loadList) {
+    const sign = load.magnitude < 0 ? -1 : 1;
+    const dir = dirVecs[load.direction].clone().multiplyScalar(sign);
+
+    if (load.type === 'distributed') {
+      let center, w, h, pos, rx = 0, ry = 0;
+      if (load.axis === 0)      { center = new THREE.Vector3(load.coord, Ly/2, Lz/2); w = Lz; h = Ly; pos = [load.coord, Ly/2, Lz/2]; ry = Math.PI/2; }
+      else if (load.axis === 1) { center = new THREE.Vector3(Lx/2, load.coord, Lz/2); w = Lx; h = Lz; pos = [Lx/2, load.coord, Lz/2]; rx = -Math.PI/2; }
+      else                      { center = new THREE.Vector3(Lx/2, Ly/2, load.coord); w = Lx; h = Ly; pos = [Lx/2, Ly/2, load.coord]; }
+
+      // Translucent load face
+      const pGeom = new THREE.PlaneGeometry(w, h);
+      const pMat = new THREE.MeshBasicMaterial({ color: 0xf0a030, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+      const pPlane = new THREE.Mesh(pGeom, pMat);
+      pPlane.rotation.set(rx, ry, 0);
+      pPlane.position.set(...pos);
+      helpersGroup.add(pPlane);
+
+      // Center arrow
+      const origin0 = center.clone().addScaledVector(dir, -arrowScale * 0.9);
+      helpersGroup.add(new THREE.ArrowHelper(dir, origin0, arrowScale, 0xf0a030, arrowScale*0.25, arrowScale*0.15));
+
+      // 4 corner arrows
+      let offsets;
+      if (load.axis === 0)      offsets = [[-1,-1],[-1,1],[1,-1],[1,1]].map(([a,b]) => new THREE.Vector3(0, a*Ly*0.28, b*Lz*0.28));
+      else if (load.axis === 1) offsets = [[-1,-1],[-1,1],[1,-1],[1,1]].map(([a,b]) => new THREE.Vector3(a*Lx*0.28, 0, b*Lz*0.28));
+      else                      offsets = [[-1,-1],[-1,1],[1,-1],[1,1]].map(([a,b]) => new THREE.Vector3(a*Lx*0.28, b*Ly*0.28, 0));
+
+      offsets.forEach(off => {
+        const o = origin0.clone().add(off);
+        const sm = arrowScale * 0.6;
+        helpersGroup.add(new THREE.ArrowHelper(dir, o, sm, 0xf0a030, sm*0.25, sm*0.15));
+      });
+
+    } else {
+      // Point load
+      const center = new THREE.Vector3(...load.location);
+      const origin = center.clone().addScaledVector(dir, -arrowScale);
+      helpersGroup.add(new THREE.ArrowHelper(dir, origin, arrowScale, 0xf0a030, arrowScale*0.25, arrowScale*0.15));
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+//   STL EXPORT
+// ══════════════════════════════════════════════
+function exportSTL() {
+  if (!resultData) return;
+  const { density, elem_centers, elem_size, mesh: msh } = resultData;
+  const [sx, sy, sz] = elem_size;
+  const { nx, ny, nz } = msh;
+
+  // Build spatial lookup: "ix,iy,iz" → density
+  const dGrid = new Map();
+  for (let i = 0; i < density.length; i++) {
+    const [cx, cy, cz] = elem_centers[i];
+    const ix = Math.round(cx / sx - 0.5);
+    const iy = Math.round(cy / sy - 0.5);
+    const iz = Math.round(cz / sz - 0.5);
+    dGrid.set(`${ix},${iy},${iz}`, density[i]);
+  }
+
+  const isActive = (ix, iy, iz) => {
+    if (ix < 0 || ix >= nx || iy < 0 || iy >= ny || iz < 0 || iz >= nz) return false;
+    const d = dGrid.get(`${ix},${iy},${iz}`);
+    return d !== undefined && d >= threshold;
+  };
+
+  const tris = [];
+  for (let i = 0; i < density.length; i++) {
+    if (density[i] < threshold) continue;
+    const [cx, cy, cz] = elem_centers[i];
+    const ix = Math.round(cx / sx - 0.5);
+    const iy = Math.round(cy / sy - 0.5);
+    const iz = Math.round(cz / sz - 0.5);
+    const hx = sx/2, hy = sy/2, hz = sz/2;
+    const v = [
+      [cx-hx,cy-hy,cz-hz],[cx+hx,cy-hy,cz-hz],[cx+hx,cy+hy,cz-hz],[cx-hx,cy+hy,cz-hz],
+      [cx-hx,cy-hy,cz+hz],[cx+hx,cy-hy,cz+hz],[cx+hx,cy+hy,cz+hz],[cx-hx,cy+hy,cz+hz],
+    ];
+    const faces = [
+      { n:[-1,0,0], nb:[ix-1,iy,iz], vi:[0,4,7,3] },
+      { n:[1,0,0],  nb:[ix+1,iy,iz], vi:[1,2,6,5] },
+      { n:[0,-1,0], nb:[ix,iy-1,iz], vi:[0,1,5,4] },
+      { n:[0,1,0],  nb:[ix,iy+1,iz], vi:[3,7,6,2] },
+      { n:[0,0,-1], nb:[ix,iy,iz-1], vi:[0,3,2,1] },
+      { n:[0,0,1],  nb:[ix,iy,iz+1], vi:[4,5,6,7] },
+    ];
+    for (const f of faces) {
+      if (!isActive(...f.nb)) {
+        const [a,b,c,d] = f.vi.map(j => v[j]);
+        tris.push({n:f.n, v:[a,b,c]});
+        tris.push({n:f.n, v:[a,c,d]});
+      }
+    }
+  }
+
+  const buf = new ArrayBuffer(84 + tris.length * 50);
+  const dv = new DataView(buf);
+  const hdr = 'TopoForm Topology Optimized Structure';
+  for (let i = 0; i < 80; i++) dv.setUint8(i, i < hdr.length ? hdr.charCodeAt(i) : 0);
+  dv.setUint32(80, tris.length, true);
+  let off = 84;
+  for (const {n, v} of tris) {
+    n.forEach(f => { dv.setFloat32(off, f, true); off += 4; });
+    v.forEach(pt => pt.forEach(f => { dv.setFloat32(off, f, true); off += 4; }));
+    dv.setUint16(off, 0, true); off += 2;
+  }
+
+  const blob = new Blob([buf], {type:'application/octet-stream'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'topoform_optimized.stl';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  appendLog('✓ STL exported: topoform_optimized.stl', 'success');
+}
+
+// ══════════════════════════════════════════════
+//   SCREENSHOT
+// ══════════════════════════════════════════════
+function takeScreenshot() {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.download = 'topoform_screenshot.png';
+  a.click();
+}
+
+// ══════════════════════════════════════════════
+//   OPTIMIZATION REPLAY
+// ══════════════════════════════════════════════
+function startReplay() {
+  if (!resultData) return;
+
+  if (isReplaying) {
+    clearTimeout(replayAnimId);
+    isReplaying = false;
+    buildVoxelMesh(resultData, threshold);
+    const btn = document.getElementById('replay-btn');
+    if (btn) btn.textContent = '▶ Replay';
+    return;
+  }
+
+  isReplaying = true;
+  const btn = document.getElementById('replay-btn');
+  if (btn) btn.textContent = '⏹ Stop';
+
+  const finalDensity = resultData.density;
+  const volFrac = resultData.final_volume || 0.3;
+  const totalFrames = 90;
+  let frame = 0;
+
+  function step() {
+    if (!isReplaying) return;
+    if (frame >= totalFrames) {
+      isReplaying = false;
+      buildVoxelMesh(resultData, threshold);
+      if (btn) btn.textContent = '▶ Replay';
+      return;
+    }
+    const t = frame / totalFrames;
+    const te = t < 0.5 ? 2*t*t : -1 + (4-2*t)*t; // ease in-out
+    const interp = finalDensity.map(d => volFrac + te * (d - volFrac));
+    const dthresh = Math.max(0.05, threshold - (1 - te) * threshold * 0.8);
+    buildVoxelMesh(resultData, dthresh, interp);
+    frame++;
+    replayAnimId = setTimeout(step, 40);
+  }
+  step();
+}
+
+// ══════════════════════════════════════════════
+//   MATERIAL SELECTOR
+// ══════════════════════════════════════════════
+function applyMaterial(key) {
+  selectedMaterial = key;
+  const mat = MATERIALS[key];
+  if (!mat) return;
+  const eEl = document.getElementById('E_mod');
+  const nuEl = document.getElementById('nu');
+  if (eEl) eEl.value = mat.E;
+  if (nuEl) nuEl.value = mat.nu;
+  if (resultData) calculateWeightCost(resultData);
+}
+
+function calculateWeightCost(result) {
+  const mat = MATERIALS[selectedMaterial];
+  const card = document.getElementById('weight-cost-card');
+  if (!mat || !card) return;
+
+  const m = result.mesh;
+  const fullVol = m.Lx * m.Ly * m.Lz;
+  const optVol  = fullVol * result.final_volume;
+  const fullMass = fullVol * mat.density;
+  const optMass  = optVol  * mat.density;
+  const savedMass = fullMass - optMass;
+  const savedCost = savedMass * mat.costPerKg;
+  const savedCO2  = savedMass * mat.co2;
+  const savedPct  = (savedMass / fullMass * 100).toFixed(1);
+
+  card.style.display = 'block';
+  card.innerHTML = `
+    <div class="section-title" style="margin-bottom:8px">Material Analysis</div>
+    <div style="font-size:0.65rem;color:var(--muted);margin-bottom:10px;font-family:var(--mono)">${mat.name} — ${mat.tag}</div>
+    <div class="wc-grid">
+      <div class="wc-item">
+        <div class="wc-val" style="color:var(--accent)">${optMass.toFixed(2)} kg</div>
+        <div class="wc-lbl">Optimized Mass</div>
+      </div>
+      <div class="wc-item">
+        <div class="wc-val" style="color:var(--success)">−${savedMass.toFixed(2)} kg</div>
+        <div class="wc-lbl">Mass Saved (${savedPct}%)</div>
+      </div>
+      <div class="wc-item">
+        <div class="wc-val" style="color:var(--warn)">$${savedCost.toFixed(0)}</div>
+        <div class="wc-lbl">Material Cost Saved</div>
+      </div>
+      <div class="wc-item">
+        <div class="wc-val" style="color:var(--accent3)">${savedCO2.toFixed(1)} kg</div>
+        <div class="wc-lbl">CO₂ Saved</div>
+      </div>
+    </div>`;
+}
+
+// ══════════════════════════════════════════════
+//   RUN HISTORY
+// ══════════════════════════════════════════════
+function addToHistory(result) {
+  renderer.render(scene, camera);
+  const thumbnail = renderer.domElement.toDataURL('image/jpeg', 0.5);
+  const mat = MATERIALS[selectedMaterial];
+  runHistory.unshift({
+    thumbnail,
+    compliance: result.final_compliance.toExponential(2),
+    volume: (result.final_volume * 100).toFixed(1) + '%',
+    improvement: ((1 - result.final_compliance / result.initial_compliance) * 100).toFixed(1) + '%',
+    material: mat ? mat.name : 'Custom',
+    time: new Date().toLocaleTimeString(),
+    result,
+    thresh: threshold
+  });
+  if (runHistory.length > 6) runHistory.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const wrap = document.getElementById('history-wrap');
+  if (!wrap) return;
+  if (runHistory.length === 0) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  const list = document.getElementById('history-list');
+  list.innerHTML = '';
+  runHistory.forEach(run => {
+    const el = document.createElement('div');
+    el.className = 'history-item';
+    el.title = 'Click to restore this run';
+    el.onclick = () => {
+      resultData = run.result;
+      threshold = run.thresh;
+      const sl = document.getElementById('threshold-slider');
+      const sv = document.getElementById('threshold-val');
+      if (sl) sl.value = run.thresh;
+      if (sv) sv.textContent = run.thresh.toFixed(2);
+      visualizeResult(run.result);
+      showResults(run.result);
+      document.getElementById('slider-wrap').classList.add('visible');
+      document.getElementById('vp-hint').style.display = 'block';
+    };
+    el.innerHTML = `
+      <img src="${run.thumbnail}" class="history-thumb" alt="run">
+      <div class="history-meta">
+        <div class="history-mat">${run.material}</div>
+        <div class="history-stat">C: ${run.compliance} · V: ${run.volume}</div>
+        <div class="history-stat" style="color:var(--success)">↑ ${run.improvement} improvement</div>
+        <div class="history-time">${run.time}</div>
+      </div>`;
+    list.appendChild(el);
+  });
+}
+
+// ══════════════════════════════════════════════
+//   UI HELPERS
+// ══════════════════════════════════════════════
+function setStatus(state, text) {
+  const dot = document.getElementById('status-dot');
+  const label = document.getElementById('status-text');
+  dot.className = 'status-dot ' + state;
+  label.textContent = text;
+}
+
+function showProgress(visible) {
+  const overlay = document.getElementById('progress-overlay');
+  overlay.classList.toggle('visible', visible);
+  if (visible) {
+    document.getElementById('progress-bar').style.width = '0%';
+    document.getElementById('prog-iter').textContent = '0';
+    document.getElementById('prog-comp').textContent = '—';
+    document.getElementById('prog-vol').textContent = '—';
+  }
+}
+
+function appendLog(msg, type='') {
+  const wrap = document.getElementById('log-wrap');
+  const el = document.createElement('span');
+  el.className = 'log-line ' + (type === 'error' ? '' : type === 'success' ? 'success' : '');
+  el.style.color = type === 'error' ? 'var(--danger)' : '';
+  el.textContent = msg;
+  wrap.appendChild(el);
+  wrap.appendChild(document.createElement('br'));
+  wrap.scrollTop = wrap.scrollHeight;
+}
+</script>
+</body>
+</html>
