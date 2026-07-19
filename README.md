@@ -50,8 +50,6 @@ Navigate to **http://localhost:5001** in your browser.
 - `simp_numpy.py` — SIMP density optimizer + density filter
 - `requirements.txt` — Python dependencies
 - `static/index.html` — Frontend: controls, 3D viewer, convergence charts
-```
-
 
 ## API endpoints
 
